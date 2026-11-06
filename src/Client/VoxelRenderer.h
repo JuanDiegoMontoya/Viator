@@ -220,6 +220,8 @@ private:
   Fvog::NDeviceBuffer<shared::TonemapUniforms> tonemapUniformBuffer;
   shared::TonemapUniforms tonemapUniforms{};
   std::unordered_map<std::string, Fvog::Texture> stringToTexture;
+  std::vector<std::pair<std::string, Fvog::Texture>> colorGradingLuts;
+  int activeColorGradingLutIndex = -1;
   PlayerHead* head_;
   entt::handle selectedHandle;
 

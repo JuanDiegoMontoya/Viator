@@ -44,6 +44,7 @@
 #include <numeric>
 #include <type_traits>
 #include <fstream>
+#include <sstream>
 
 namespace
 {
@@ -218,6 +219,78 @@ namespace
     return {0, 0};
 #endif
   }
+
+  // Adobe Cube LUT format
+  // https://kono.phpage.fr/images/a/a1/Adobe-cube-lut-specification-1.0.pdf
+  // This loader only supports 3D LUTs with a domain of [0, 1].
+  [[nodiscard]] std::pair<std::string, Fvog::Texture> LoadCubeLut(const std::filesystem::path& path)
+  {
+    auto file = std::ifstream(path);
+
+    if (!file)
+    {
+      throw std::runtime_error(std::format("Failed to load file {}", path.string()));
+    }
+
+    auto title  = std::string();
+    auto extent = Fvog::Extent3D(1, 1, 1);
+    auto pixels = std::vector<glm::u8vec4>();
+    pixels.reserve(33 * 33 * 33);
+    while (file.peek() != EOF)
+    {
+      auto line = std::string();
+      std::getline(file, line);
+      auto lineView = std::string_view(line);
+
+      if (lineView.empty() || lineView.starts_with("#"))
+      {
+        continue;
+      }
+
+      constexpr auto titleKey = std::string_view("TITLE \"");
+      constexpr auto sizeKey  = std::string_view("LUT_3D_SIZE ");
+      if (std::isdigit(lineView[0]))
+      {
+        auto lineStream = std::istringstream(line);
+        float r{}, g{}, b{};
+        lineStream >> r >> g >> b;
+        auto pixelf = glm::vec4(r, g, b, 1);
+        pixels.emplace_back(glm::clamp(glm::round(pixelf * 255.0f), 0.0f, 255.0f));
+      }
+      else if (lineView.starts_with(titleKey))
+      {
+        // Title is contained within quotation marks. Safe even if second quote is missing (substr cannot invoke UB).
+        title = line.substr(titleKey.size(), line.size() - titleKey.size() - 1);
+      }
+      else if (lineView.starts_with(sizeKey))
+      {
+        auto size = uint32_t();
+        std::from_chars(lineView.data() + sizeKey.size(), lineView.data() + lineView.size(), size);
+        extent = {size, size, size};
+      }
+    }
+
+    if (pixels.size() != extent.width * extent.height * extent.depth)
+    {
+      throw std::runtime_error(std::format("Number of pixels ({}) does not match specified dimensions ({}^3)", pixels.size(), extent.width));
+    }
+
+    auto texture = Fvog::Texture(
+      {
+        .viewType = VK_IMAGE_VIEW_TYPE_3D,
+        .format   = Fvog::Format::R8G8B8A8_UNORM,
+        .extent   = extent,
+        .usage    = Fvog::TextureUsage::READ_ONLY,
+      },
+      title);
+
+    texture.UpdateImageSLOW({
+      .extent = extent,
+      .data   = pixels.data(),
+    });
+
+    return {title, std::move(texture)};
+  }
 } // namespace
 
 VoxelRenderer::VoxelRenderer(PlayerHead* head) : head_(head)
@@ -240,6 +313,22 @@ VoxelRenderer::VoxelRenderer(PlayerHead* head) : head_(head)
   g_meshes.emplace("bow", LoadObjFile(GetAssetDirectory() / "models/bow.obj"));
   g_meshes.emplace("arrow", LoadObjFile(GetAssetDirectory() / "models/arrow.obj"));
   g_meshes.emplace("icosphere_3", LoadObjFile(GetAssetDirectory() / "models/icosphere_3.obj"));
+
+  // Load color grading LUTs.
+  for (const auto& file : std::filesystem::directory_iterator(GetTextureDirectory() / "grading"))
+  {
+    if (file.is_regular_file() && file.path().extension().string() == ".cube")
+    {
+      try
+      {
+        colorGradingLuts.emplace_back(LoadCubeLut(file.path()));
+      }
+      catch (const std::exception& e)
+      {
+        spdlog::warn("Failed to load color grading LUT {}: {}", file.path().filename().string(), e.what());
+      }
+    }
+  }
 
   head_->renderCallback_ = [this](DeltaTime dt, World& world, VkCommandBuffer cmd, uint32_t swapchainImageIndex)
   { OnRender(dt, world, cmd, swapchainImageIndex); };
@@ -1069,6 +1158,11 @@ void VoxelRenderer::RenderGame(DeltaTime dt, World& world, VkCommandBuffer comma
   if (tonemapUniforms.tonemapOutputColorSpace == COLOR_SPACE_sRGB_LINEAR || tonemapUniforms.tonemapOutputColorSpace == COLOR_SPACE_sRGB_NONLINEAR)
   {
     tonemapUniforms.maxDisplayNits = 1;
+  }
+
+  if (tonemapUniforms.useColorGradingLut)
+  {
+    tonemapUniforms.colorGradingLut = colorGradingLuts.at(activeColorGradingLutIndex).second.ImageView().GetTexture3D();
   }
 
   tonemapUniformBuffer.UpdateData(commandBuffer, tonemapUniforms);

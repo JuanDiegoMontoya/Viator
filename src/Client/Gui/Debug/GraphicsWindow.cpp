@@ -21,13 +21,6 @@ void VoxelRenderer::ShowGraphicsWindow(World& world)
       }
     }
 
-    if (ImGui::Button("Clear Icon Cache"))
-    {
-      iconCache_->Clear();
-    }
-
-    ImGui::Checkbox("Clear GPU Primitives", &debugClearGpuPrimtives);
-
     if (ImGui::BeginTabBar("Options"))
     {
       if (ImGui::BeginTabItem("Debug"))
@@ -42,12 +35,19 @@ void VoxelRenderer::ShowGraphicsWindow(World& world)
         ImGui::Checkbox("Draw Physics Shapes", &debug.drawPhysicsShapes);
         ImGui::Checkbox("Draw Physics Velocity", &debug.drawPhysicsVelocity);
 
+        ImGui::Checkbox("Clear GPU Primitives", &debugClearGpuPrimtives);
+
         auto& grid = *world.globals->grid;
         VmaStatistics stats{};
         vmaGetVirtualBlockStatistics(grid.Buffer().GetAllocator(), &stats);
         auto [usedSuffix, usedDivisor]   = Math::BytesToSuffixAndDivisor(stats.allocationBytes);
         auto [blockSuffix, blockDivisor] = Math::BytesToSuffixAndDivisor(stats.blockBytes);
         ImGui::Text("Voxel memory: %.2f %s / %.2f %s", stats.allocationBytes / usedDivisor, usedSuffix, stats.blockBytes / blockDivisor, blockSuffix);
+
+        if (ImGui::Button("Clear Icon Cache"))
+        {
+          iconCache_->Clear();
+        }
 
         if (ImGui::Button("Collapse da grid"))
         {
@@ -72,6 +72,23 @@ void VoxelRenderer::ShowGraphicsWindow(World& world)
           ImGui::SeparatorText("Fog self-shadowing");
           ImGui::SliderInt("Steps", &sunSelfShadowSteps, 0, 30, sunSelfShadowSteps > 0 ? "%d" : "%d (disabled)");
           ImGui::SliderFloat("Ray distance", &sunSelfShadowDist, 5, 300, "%.1f");
+        }
+
+        if (ImGui::CollapsingHeader("Weather"))
+        {
+          ImGui::Checkbox("Override game weather", &enableWeatherOverride_);
+          ImGui::BeginDisabled(!enableWeatherOverride_);
+          ImGui::SliderFloat("Cloud bottom altitude", &weather_.cloudBottomAltitude, 200, 2000, "%.0fm");
+          ImGui::SliderFloat("Cloud bottom falloff", &weather_.cloudBottomFalloffDistance, 0, 200, "%.1fm");
+          ImGui::SliderFloat("Cloud height", &weather_.cloudHeight, 0, 1000, "%.0fm");
+          ImGui::SliderFloat("Cloud coverage", &weather_.cloudCoverage, 0.01f, 1, "%.2f");
+          ImGui::SliderFloat("Cloud density", &weather_.cloudDensity, 0, 1, "%.2f");
+          ImGui::SliderFloat("Cloud frequency", &weather_.cloudFrequency, 0, 0.1f, "%.4f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat);
+          ImGui::SliderFloat2("Wind velocity", &weather_.windVelocity[0], -10, 10, "%.2f");
+          ImGui::DragFloat2("Cloud position offset", &weather_.cloudHorizontalOffset[0], 1, 0, 0, "%.2f");
+          ImGui::DragFloat("Cloud time offset", &weather_.cloudTemporalOffset, 1, 0, 0, "%.2f");
+          ImGui::SliderFloat("Earth scale", &weather_.earthSizeFactor, 1.0f / 10000.0f, 1.0f, "%.4f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat);
+          ImGui::EndDisabled();
         }
 
         if (ImGui::CollapsingHeader("Sun appearance"))
@@ -113,25 +130,32 @@ void VoxelRenderer::ShowGraphicsWindow(World& world)
           // DensityProfileUI("Rayleigh 1", skyParameters.rayleigh_density[1]);
         }
 
-        if (sky_->LutsExist() && ImGui::CollapsingHeader("Sky LUTs"))
+        if (ImGui::CollapsingHeader("Sky LUTs"))
         {
-          static float scale0 = 1;
-          ImGui::SliderFloat("Transmittance##0", &scale0, 0, 1);
-          auto textureSampler = ImTextureSampler{
-            .textureIndex = sky_->GetTransmittanceLut().ImageView().GetSampledResourceHandle().index,
-            .flags        = ImTextureSamplerFlags::ALPHA_IS_ONE,
-          };
-          ImGui::Image(textureSampler, {100, 100}, {0, 0}, {1, 1}, {scale0, scale0, scale0, 1});
+          if (sky_->LutsExist())
+          {
+            static float scale0 = 1;
+            ImGui::SliderFloat("Transmittance##0", &scale0, 0, 1);
+            auto textureSampler = ImTextureSampler{
+              .textureIndex = sky_->GetTransmittanceLut().ImageView().GetSampledResourceHandle().index,
+              .flags        = ImTextureSamplerFlags::ALPHA_IS_ONE,
+            };
+            ImGui::Image(textureSampler, {100, 100}, {0, 0}, {1, 1}, {scale0, scale0, scale0, 1});
 
-          static float scale1 = 1;
-          ImGui::SliderFloat("Multiscattering##1", &scale1, 0, 1);
-          textureSampler.textureIndex = sky_->GetMultiscatteringLut().ImageView().GetSampledResourceHandle().index;
-          ImGui::Image(textureSampler, {100, 100}, {0, 0}, {1, 1}, {scale1, scale1, scale1, 1});
+            static float scale1 = 1;
+            ImGui::SliderFloat("Multiscattering##1", &scale1, 0, 1);
+            textureSampler.textureIndex = sky_->GetMultiscatteringLut().ImageView().GetSampledResourceHandle().index;
+            ImGui::Image(textureSampler, {100, 100}, {0, 0}, {1, 1}, {scale1, scale1, scale1, 1});
 
-          static float scale2 = 1;
-          ImGui::SliderFloat("SkyView##2", &scale2, 0, 1);
-          textureSampler.textureIndex = sky_->GetSkyViewLut().ImageView().GetSampledResourceHandle().index;
-          ImGui::Image(textureSampler, {100, 100}, {0, 0}, {1, 1}, {scale2, scale2, scale2, 1});
+            static float scale2 = 1;
+            ImGui::SliderFloat("SkyView##2", &scale2, 0, 1);
+            textureSampler.textureIndex = sky_->GetSkyViewLut().ImageView().GetSampledResourceHandle().index;
+            ImGui::Image(textureSampler, {100, 100}, {0, 0}, {1, 1}, {scale2, scale2, scale2, 1});
+          }
+          else
+          {
+            ImGui::Text("Sky LUTs are unavailable in this context.");
+          }
         }
 
         ImGui::EndTabItem();
@@ -213,13 +237,34 @@ void VoxelRenderer::ShowGraphicsWindow(World& world)
         ImGui::EndTabItem();
       }
 
-      if (ImGui::BeginTabItem("Exposure"))
+      if (ImGui::BeginTabItem("Image"))
       {
-        bool b = tonemapUniforms.curveExposure != 0;
-        ImGui::Checkbox("Curve exposure (WIP)", &b);
-        tonemapUniforms.curveExposure = b;
-        ImGui::SliderFloat("Min exposure", &tonemapUniforms.minExposure, -20, tonemapUniforms.maxExposure, "%.1f");
-        ImGui::SliderFloat("Max exposure", &tonemapUniforms.maxExposure, tonemapUniforms.minExposure, 20, "%.1f");
+        if (ImGui::CollapsingHeader("Exposure"))
+        {
+          bool b = tonemapUniforms.curveExposure != 0;
+          ImGui::Checkbox("Curve exposure (WIP)", &b);
+          tonemapUniforms.curveExposure = b;
+          ImGui::SliderFloat("Min exposure", &tonemapUniforms.minExposure, -20, tonemapUniforms.maxExposure, "%.1f");
+          ImGui::SliderFloat("Max exposure", &tonemapUniforms.maxExposure, tonemapUniforms.minExposure, 20, "%.1f");
+        }
+
+        if (ImGui::CollapsingHeader("Color Grading"))
+        {
+          if (ImGui::BeginCombo("LUT", tonemapUniforms.useColorGradingLut ? colorGradingLuts[activeColorGradingLutIndex].first.c_str() : "None"))
+          {
+            for (int i = -1; i < (int)colorGradingLuts.size(); i++)
+            {
+              if (ImGui::Selectable(i != -1 ? colorGradingLuts[i].first.c_str() : "None", activeColorGradingLutIndex == i))
+              {
+                activeColorGradingLutIndex         = i;
+                tonemapUniforms.useColorGradingLut = i != -1 ? 1 : 0;
+              }
+            }
+
+            ImGui::EndCombo();
+          }
+        }
+
         ImGui::EndTabItem();
       }
 
@@ -267,24 +312,6 @@ void VoxelRenderer::ShowGraphicsWindow(World& world)
         ImGui::SliderFloat("Frustum Width##CSM", &sunShadowFrustumSideLength, 10, 500, "%.0f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_AlwaysClamp);
         ImGui::SliderFloat("Frustum Depth##CSM", &sunShadowFrustumDepth, 1000, 3000, "%.0f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_AlwaysClamp);
 
-        ImGui::EndTabItem();
-      }
-
-      if (ImGui::BeginTabItem("Weather"))
-      {
-        ImGui::Checkbox("Override game weather", &enableWeatherOverride_);
-        ImGui::BeginDisabled(!enableWeatherOverride_);
-        ImGui::SliderFloat("Cloud bottom altitude", &weather_.cloudBottomAltitude, 200, 2000, "%.0fm");
-        ImGui::SliderFloat("Cloud bottom falloff", &weather_.cloudBottomFalloffDistance, 0, 200, "%.1fm");
-        ImGui::SliderFloat("Cloud height", &weather_.cloudHeight, 0, 1000, "%.0fm");
-        ImGui::SliderFloat("Cloud coverage", &weather_.cloudCoverage, 0.01f, 1, "%.2f");
-        ImGui::SliderFloat("Cloud density", &weather_.cloudDensity, 0, 1, "%.2f");
-        ImGui::SliderFloat("Cloud frequency", &weather_.cloudFrequency, 0, 0.1f, "%.4f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat);
-        ImGui::SliderFloat2("Wind velocity", &weather_.windVelocity[0], -10, 10, "%.2f");
-        ImGui::DragFloat2("Cloud position offset", &weather_.cloudHorizontalOffset[0], 1, 0, 0, "%.2f");
-        ImGui::DragFloat("Cloud time offset", &weather_.cloudTemporalOffset, 1, 0, 0, "%.2f");
-        ImGui::SliderFloat("Earth scale", &weather_.earthSizeFactor, 1.0f / 10000.0f, 1.0f, "%.4f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat);
-        ImGui::EndDisabled();
         ImGui::EndTabItem();
       }
 
