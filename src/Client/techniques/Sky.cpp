@@ -187,6 +187,12 @@ namespace Techniques
         ctx.DispatchInvocations(extent);
       }
 
+      bool LutsExist() override
+      {
+        return transmittanceLut.has_value() && multiscatteringLut.has_value() && skyViewLut.has_value() && aerialPerspectiveTransmittance.has_value() &&
+               aerialPerspectiveScattering.has_value();
+      }
+
       Fvog::Texture& GetTransmittanceLut() override
       {
         return transmittanceLut.value();

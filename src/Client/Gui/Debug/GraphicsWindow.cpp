@@ -113,7 +113,7 @@ void VoxelRenderer::ShowGraphicsWindow(World& world)
           // DensityProfileUI("Rayleigh 1", skyParameters.rayleigh_density[1]);
         }
 
-        if (ImGui::CollapsingHeader("Sky LUTs"))
+        if (sky_->LutsExist() && ImGui::CollapsingHeader("Sky LUTs"))
         {
           static float scale0 = 1;
           ImGui::SliderFloat("Transmittance##0", &scale0, 0, 1);

@@ -68,6 +68,7 @@ namespace Techniques
     virtual void ComputeSkyViewLut(VkCommandBuffer cmd, const SkyComputeSkyViewLutParams& params)                     = 0;
     virtual void ComputeAerialPerspectiveLut(VkCommandBuffer cmd, const SkyComputeAerialPerspectiveLutParams& params) = 0;
 
+    virtual bool LutsExist()                                   = 0;
     virtual Fvog::Texture& GetTransmittanceLut()               = 0;
     virtual Fvog::Texture& GetMultiscatteringLut()             = 0;
     virtual Fvog::Texture& GetSkyViewLut()                     = 0;
