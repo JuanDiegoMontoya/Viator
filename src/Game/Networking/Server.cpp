@@ -262,10 +262,10 @@ void Networking::ServerImpl::SendMessages([[maybe_unused]] World& world)
 
   {
     ZoneScopedN("Send current tick");
-    ZoneTextF("Sending server tick %llu", world.GetTicks());
-    spdlog::debug("Sending server tick {}", world.GetTicks());
+    ZoneTextF("Sending server tick %llu", world.globals->tick);
+    spdlog::debug("Sending server tick {}", world.globals->tick);
     Core::Serialization::SerializeObjectStream(stream, PacketType::TickNumber);
-    Core::Serialization::SerializeObjectStream(stream, world.GetTicks());
+    Core::Serialization::SerializeObjectStream(stream, world.globals->tick);
   }
 
   {

@@ -69,6 +69,8 @@ public:
   WorldGlobals();
   DEFAULT_MOVE(WorldGlobals);
   std::string worldName;
+  uint64_t tick         = 0;
+  uint32_t nextPlayerId = 1;
   unique_ptr<Game2::CommandRegistry> commandRegistry;
   unique_ptr<Voxel::Grid> grid;
   unique_ptr<PrefabRegistry> prefabRegistry;

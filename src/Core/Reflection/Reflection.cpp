@@ -375,32 +375,53 @@ const char* Core::Reflection::EnumToString(entt::meta_any value)
 
   for (auto [id, data] : value.type().data())
   {
-    PropertiesMap dataProps = {};
-    if (auto* mp = static_cast<const PropertiesMap*>(data.custom()))
+    if (auto* properties = static_cast<const PropertiesMap*>(data.custom()))
     {
-      dataProps = *mp;
-    }
-
-    if (auto it = dataProps.find("display_name"_hs); it != dataProps.end())
-    {
-      auto name = it->second.cast<const char*>();
-      if (value == data.get({}))
+      if (auto it = properties->find("display_name"_hs); it != properties->end())
       {
-        return name;
+        auto name = it->second.cast<const char*>();
+        if (value == data.get({}))
+        {
+          return name;
+        }
       }
-    }
 
-    if (auto it = dataProps.find("name"_hs); it != dataProps.end())
-    {
-      auto name = it->second.cast<const char*>();
-      if (value == data.get({}))
+      if (auto it = properties->find("name"_hs); it != properties->end())
       {
-        return name;
+        auto name = it->second.cast<const char*>();
+        if (value == data.get({}))
+        {
+          return name;
+        }
       }
     }
   }
 
   return "Unknown enumerator";
+}
+
+std::optional<entt::meta_any> Core::Reflection::RawNameToEnum(entt::meta_type type, const char* string)
+{
+  ASSERT(type);
+  ASSERT(type.is_enum());
+  ASSERT(string);
+
+  for (auto [id, data] : type.data())
+  {
+    if (auto* properties = static_cast<const PropertiesMap*>(data.custom()))
+    {
+      if (auto it = properties->find("name"_hs); it != properties->end())
+      {
+        auto name = it->second.cast<const char*>();
+        if (std::strcmp(string, name) == 0)
+        {
+          return data.get({});
+        }
+      }
+    }
+  }
+
+  return std::nullopt;
 }
 
 const char* Core::Reflection::EnumToRawName(entt::meta_any value)
@@ -410,18 +431,15 @@ const char* Core::Reflection::EnumToRawName(entt::meta_any value)
 
   for (auto [id, data] : value.type().data())
   {
-    PropertiesMap dataProps = {};
-    if (auto* mp = static_cast<const PropertiesMap*>(data.custom()))
+    if (auto* properties = static_cast<const PropertiesMap*>(data.custom()))
     {
-      dataProps = *mp;
-    }
-
-    if (auto it = dataProps.find("name"_hs); it != dataProps.end())
-    {
-      auto name = it->second.cast<const char*>();
-      if (value == data.get({}))
+      if (auto it = properties->find("name"_hs); it != properties->end())
       {
-        return name;
+        auto name = it->second.cast<const char*>();
+        if (value == data.get({}))
+        {
+          return name;
+        }
       }
     }
   }

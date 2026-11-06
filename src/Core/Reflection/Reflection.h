@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <unordered_map>
+#include <optional>
 
 class World;
 class Scripting;
@@ -35,7 +36,7 @@ namespace Core::Reflection
     // The component will be replicated to clients on the network.
     REPLICATED = 1 << 5,
 
-    // The type can be trivially copied (e.g. by memcpy) instead of member-wise copied.
+    // The type can be trivially copied (e.g. by memcpy) instead of member-wise copied for binary serialization.
     // Takes precedence over specific serialize functions.
     TRIVIAL = 1 << 6,
 
@@ -56,6 +57,11 @@ namespace Core::Reflection
 
     // For std::optional, std::unique_ptr, and similar. Provides functions for has_value, emplace, and reset.
     OPTIONAL = 1 << 11,
+
+    // Stronger version of TRIVIAL that also includes a promise to never change the layout of the type (without a revision).
+    // This is akin to [[static]] in ImHex Pattern Language.
+    // Allows data to use memcpy path in game saves.
+    TRIVIAL_STATIC = TRIVIAL | (1 << 12),
   };
 
   constexpr Traits operator|(Traits a, Traits b)
@@ -102,6 +108,7 @@ namespace Core::Reflection
   using PropertiesMap = std::unordered_map<entt::hashed_string, entt::meta_any, HsHasher>;
   
   const char* EnumToString(entt::meta_any value);
+  std::optional<entt::meta_any> RawNameToEnum(entt::meta_type type, const char* string);
 
   // Like EnumToString, except returns the "name" property, even if "display_name" exists.
   const char* EnumToRawName(entt::meta_any value);

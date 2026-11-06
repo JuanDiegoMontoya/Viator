@@ -225,11 +225,6 @@ public:
   void UpdateLocalTransform(entt::entity entity, int depth = 0);
   void SetParent(entt::entity child, entt::entity parent);
 
-  [[nodiscard]] uint64_t GetTicks() const
-  {
-    return ticks_;
-  }
-
   // True if this process has a networked client.
   // Clients only simulate a limited set of the game.
   [[nodiscard]] bool IsClient() const;
@@ -264,8 +259,6 @@ public:
   std::unique_ptr<WorldGlobals, IncompleteTypeDeleter<WorldGlobals>> globals;
 
 private:
-  uint64_t ticks_ = 0;
-  uint32_t nextPlayerId_ = 1;
   entt::registry registryOld_;
   RegistryProxy registry_;
 };

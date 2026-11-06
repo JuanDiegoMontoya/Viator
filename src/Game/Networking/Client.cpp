@@ -292,7 +292,7 @@ int32_t Networking::ClientImpl::HandlePacket(World& world, const ENetPacket& ene
   else if ((packetType & PacketType::TypeMask) == PacketType::TickNumber)
   {
     ZoneScopedN("PacketType::TickNumber");
-    [[maybe_unused]] auto tick = Core::Serialization::DeserializeObjectStream<decltype(world.GetTicks())>(stream);
+    [[maybe_unused]] auto tick = Core::Serialization::DeserializeObjectStream<decltype(world.globals->tick)>(stream);
     ZoneTextF("Server tick: %llu", tick);
     spdlog::debug("Received server tick {}", tick);
   }

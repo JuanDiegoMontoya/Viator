@@ -323,7 +323,7 @@ const Physics::Engine& World::GetPhysicsEngine() const
 
 void World::InitializeGameState()
 {
-  ticks_ = 0;
+  globals->tick = 0;
 
   for (auto e : registry_.view<entt::entity>())
   {

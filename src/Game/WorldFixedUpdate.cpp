@@ -850,7 +850,7 @@ void World::FixedUpdate(float dt)
       }
     }
 
-    ticks_++;
+    globals->tick++;
   }
 }
 

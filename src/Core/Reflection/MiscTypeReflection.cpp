@@ -192,6 +192,8 @@ namespace Core::Reflection
 
     BEGIN_REFLECT_NON_OBJECT_TYPE(WorldGlobals)
       MEMBER(worldName);
+      MEMBER(tick);
+      MEMBER(nextPlayerId);
       MEMBER(grid) TRAITS(TRANSIENT);
       MEMBER(prefabRegistry) TRAITS(TRANSIENT);
       MEMBER(blockRegistry) TRAITS(TRANSIENT);
