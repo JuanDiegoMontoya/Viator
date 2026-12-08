@@ -202,7 +202,7 @@ void PipelineManager::EnqueueRecompileShader(const ShaderModuleCreateInfo& shade
           }
 
           auto newPipeline = Fvog::GraphicsPipeline({
-            .name                = "temp",
+            .name                = std::string(v.pipeline->Name()),
             .vertexShader        = vs,
             .fragmentShader      = fs,
             .inputAssemblyState  = v.state.inputAssemblyState,
@@ -220,7 +220,7 @@ void PipelineManager::EnqueueRecompileShader(const ShaderModuleCreateInfo& shade
         catch (std::exception& e)
         {
           // TODO: invoke pipeline completion handler or something
-          spdlog::error("Failed to compile compute pipeline. Reason: {}", e.what());
+          spdlog::error("Failed to recompile graphics pipeline {}:\n{}", v.pipeline->Name(), e.what());
         }
       }
     }
@@ -228,7 +228,7 @@ void PipelineManager::EnqueueRecompileShader(const ShaderModuleCreateInfo& shade
   catch(std::exception& e)
   {
     // TODO: invoke shader completion handler or something
-    spdlog::error("Failed to compile shader. Reason: {}", e.what());
+    spdlog::error("Failed to recompile shader {}:\n{}", shaderInfo.path.string(), e.what());
   }
 }
 
@@ -314,7 +314,7 @@ PipelineManager::ShaderModuleValue& PipelineManager::EmplaceOrGetShaderModuleVal
   }
   catch (std::exception& e)
   {
-    spdlog::error("shader compilation error: {}", e.what());
+    spdlog::error("Error compiling shader {}:\n{}", createInfo.path.string(), e.what());
     shaderModule->status = Status::FAILED;
   }
 

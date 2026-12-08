@@ -2,8 +2,10 @@
 #include "detail/Common.h"
 #include "TriviallyCopyableByteSpan.h"
 #include "Device.h"
+#include "Core/Assert2.h"
 
 #include <volk.h>
+#include "spdlog/spdlog.h"
 
 #include <glslang/Public/ShaderLang.h>
 #include <glslang/SPIRV/GlslangToSpv.h>
@@ -11,6 +13,7 @@
 
 #include <tracy/Tracy.hpp>
 
+#include <cstdlib>
 #include <vector>
 #include <cassert>
 #include <stdexcept>
@@ -19,6 +22,10 @@
 #include <memory>
 #include <span>
 #include <cstddef>
+#include <unordered_set>
+
+// Enable for debugging and profiling only. This will emit files into the system temp directory and requires glslangValidator to be in the path.
+#define USE_EXTERNAL_GLSL_COMPILER 0
 
 namespace Fvog
 {
@@ -27,7 +34,8 @@ namespace Fvog
     struct ShaderCompileInfo
     {
       std::vector<uint32_t> binarySpv;
-      Extent3D workgroupSize_{};
+      Extent3D workgroupSize{};
+      std::unordered_set<std::filesystem::path> includePaths;
     };
   } // namespace detail
 
@@ -45,13 +53,29 @@ namespace Fvog
       case PipelineStage::CLOSEST_HIT_SHADER: return VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR;
       case PipelineStage::ANY_HIT_SHADER: return VK_SHADER_STAGE_ANY_HIT_BIT_KHR;
       case PipelineStage::INTERSECTION_SHADER: return VK_SHADER_STAGE_INTERSECTION_BIT_KHR;
-      default: assert(0); return {};
+      default: ASSERT(0);
       }
     }
 
-    std::string LoadFile(const std::filesystem::path& path)
+    const char* PipelineStageToGlslangValidatorStageArg(PipelineStage stage)
     {
-      std::ifstream file{path};
+      switch (stage)
+      {
+      case PipelineStage::VERTEX_SHADER: return "vert";
+      case PipelineStage::FRAGMENT_SHADER: return "frag";
+      case PipelineStage::COMPUTE_SHADER: return "comp";
+      case PipelineStage::RAYGEN_SHADER: return "rgen";
+      case PipelineStage::MISS_SHADER: return "rmiss";
+      case PipelineStage::CLOSEST_HIT_SHADER: return "rchit";
+      case PipelineStage::ANY_HIT_SHADER: return "rahit";
+      case PipelineStage::INTERSECTION_SHADER: return "rint";
+      default: ASSERT(0);
+      }
+    }
+
+    std::string LoadFile(const std::filesystem::path& path, std::ios::openmode mode = std::ios::in)
+    {
+      std::ifstream file{path, mode};
       if (!file)
       {
         throw std::runtime_error("File not found");
@@ -98,9 +122,10 @@ namespace Fvog
       {
         ZoneScoped;
         // Everything will explode if this is not relative
-        assert(std::filesystem::path(requested_source).is_relative());
+        ASSERT(std::filesystem::path(requested_source).is_relative());
         auto fullRequestedSource = currentIncluderDir_ / requested_source;
         currentIncluderDir_ = fullRequestedSource.parent_path();
+        fullIncludePaths_.emplace(std::filesystem::canonical(fullRequestedSource));
 
         auto contentPtr = std::make_unique<std::string>(LoadFile(fullRequestedSource));
         auto content = contentPtr.get();
@@ -128,6 +153,7 @@ namespace Fvog
       std::filesystem::path currentIncluderDir_;
       std::vector<std::unique_ptr<std::string>> contentStrings_;
       std::vector<std::unique_ptr<std::string>> sourcePathStrings_;
+      std::unordered_set<std::filesystem::path> fullIncludePaths_;
     };
 
     constexpr EShLanguage VkShaderStageToGlslang(VkShaderStageFlagBits stage)
@@ -146,7 +172,7 @@ namespace Fvog
       return static_cast<EShLanguage>(-1);
     }
     
-    detail::ShaderCompileInfo CompileShaderToSpirv(VkShaderStageFlagBits stage, std::string_view source, glslang::TShader::Includer* includer)
+    detail::ShaderCompileInfo CompileShaderToSpirv(VkShaderStageFlagBits stage, std::optional<std::string> sourceFileName, std::string_view source, IncludeHandler* includer)
     {
       ZoneScoped;
       const auto glslangStage = VkShaderStageToGlslang(stage);
@@ -154,6 +180,10 @@ namespace Fvog
       auto shader = glslang::TShader(glslangStage);
       int length = static_cast<int>(source.size());
       const char* data = source.data();
+      if (sourceFileName)
+      {
+        shader.setSourceFile(sourceFileName->data());
+      }
       shader.setStringsWithLengths(&data, &length, 1);
       shader.setEnvInput(glslang::EShSource::EShSourceGlsl, glslangStage, glslang::EShClient::EShClientVulkan, 100);
       shader.setEnvClient(glslang::EShClient::EShClientVulkan, glslang::EShTargetClientVersion::EShTargetVulkan_1_3);
@@ -190,9 +220,8 @@ namespace Fvog
 
       if (!parseResult)
       {
-        printf("Info log: %s\nDebug log: %s\n", shader.getInfoLog(), shader.getInfoDebugLog());
-        // TODO: throw shader compile error
-        throw std::runtime_error("rip");
+        auto message = std::format("Failed to parse shader.\nInfo log: {}\nDebug info log: {}", shader.getInfoLog(), shader.getInfoDebugLog());
+        throw std::runtime_error(message);
       }
 
       auto program = glslang::TProgram();
@@ -202,9 +231,9 @@ namespace Fvog
         ZoneScopedN("Link program");
         if (!program.link(EShMessages::EShMsgDefault))
         {
-          printf("Info log: %s\nDebug log: %s\n", program.getInfoLog(), program.getInfoDebugLog());
+          auto message = std::format("Failed to link shader.\nInfo log: {}\nDebug info log: {}", shader.getInfoLog(), shader.getInfoDebugLog());
           // TODO: throw shader compile error
-          throw std::runtime_error("rip");
+          throw std::runtime_error(message);
         }
       }
       
@@ -214,9 +243,9 @@ namespace Fvog
       // TODO: task/mesh stages
       if (stage == VK_SHADER_STAGE_COMPUTE_BIT)
       {
-        info.workgroupSize_.width = program.getLocalSize(0);
-        info.workgroupSize_.height = program.getLocalSize(1);
-        info.workgroupSize_.depth = program.getLocalSize(2);
+        info.workgroupSize.width = program.getLocalSize(0);
+        info.workgroupSize.height = program.getLocalSize(1);
+        info.workgroupSize.depth = program.getLocalSize(2);
       }
 
       // Equivalent to -gVS, which should be sufficient for RenderDoc to debug our shaders.
@@ -236,7 +265,7 @@ namespace Fvog
         auto loggerMessages = logger.getAllMessages();
         if (!loggerMessages.empty())
         {
-          printf("spv logger messages: %s", loggerMessages.c_str());
+          spdlog::warn("SpvBuildLogger messages: {}", loggerMessages);
         }
       }
 
@@ -244,6 +273,41 @@ namespace Fvog
       //WriteBinaryFile("TEST.spv", std::span(info.binarySpv));
 
       return info;
+    }
+
+    // Hacky alternative way to compile shaders using the system's instance of glslangValidator, if it exists.
+    // ONLY use for debugging and profiling.
+    // Unsafe to call concurrently *if* there are multiple instances of the same shader being compiled.
+    detail::ShaderCompileInfo CompileShaderToSpirvWithExternalCompiler(PipelineStage stage, const std::filesystem::path& path)
+    {
+      ZoneScoped;
+      const auto outputPath = std::filesystem::temp_directory_path() / path.filename().replace_extension("spv");
+      const auto command    = std::format("glslangValidator {} "
+                                          "--P \"#extension GL_GOOGLE_include_directive: enable\" "
+                                          "--target-env vulkan1.3 "
+                                          "--glsl-version 460 "
+                                          "-gVS "
+                                          "-Os "
+                                          "-S {} "
+                                          "-o {}", 
+                                          path.string(), PipelineStageToGlslangValidatorStageArg(stage), outputPath.string());
+
+      // No way to robustly know whether it succeeded (return value is implementation-defined).
+      std::system(command.c_str());
+
+      const auto spvFile = LoadFile(outputPath, std::ios::binary);
+      if (spvFile.empty() || spvFile.size() % sizeof(uint32_t) != 0)
+      {
+        throw std::runtime_error(std::format("Supposed spv file has invalid size {}.", spvFile.size()));
+      }
+
+      // Compiling with in-engine compiler solely to get the workgroup size. The binary will be overridden.
+      auto shaderCompileInfo = CompileShaderToSpirv(PipelineStageToVK(stage), path.string(), LoadFile(path), detail::Address(IncludeHandler(path)));
+      shaderCompileInfo.binarySpv.clear();
+      shaderCompileInfo.binarySpv.resize(spvFile.size() / sizeof(uint32_t));
+      std::memcpy(shaderCompileInfo.binarySpv.data(), spvFile.data(), spvFile.size());
+
+      return shaderCompileInfo;
     }
   } // namespace
 
@@ -262,7 +326,7 @@ namespace Fvog
         nullptr,
         &shaderModule_));
 
-    workgroupSize_ = info.workgroupSize_;
+    workgroupSize_ = info.workgroupSize;
     
     // TODO: gate behind compile-time switch
     vkSetDebugUtilsObjectNameEXT(Fvog::GetDevice().device_,
@@ -281,7 +345,11 @@ namespace Fvog
     ZoneScoped;
     ZoneNamed(_, true);
     ZoneNameV(_, name_.data(), name_.size());
-    Initialize(CompileShaderToSpirv(PipelineStageToVK(stage), source, nullptr));
+#if USE_EXTERNAL_GLSL_COMPILER
+    Initialize(CompileShaderToSpirvWithExternalCompiler(stage, source));
+#else
+    Initialize(CompileShaderToSpirv(PipelineStageToVK(stage), std::nullopt, source, nullptr));
+#endif
   }
   
   Shader::Shader(PipelineStage stage, const std::filesystem::path& path, std::string name)
@@ -291,7 +359,11 @@ namespace Fvog
     ZoneScoped;
     ZoneNamed(_, true);
     ZoneNameV(_, name_.data(), name_.size());
-    Initialize(CompileShaderToSpirv(PipelineStageToVK(stage), LoadFile(path), detail::Address(IncludeHandler(path))));
+#if USE_EXTERNAL_GLSL_COMPILER
+    Initialize(CompileShaderToSpirvWithExternalCompiler(stage, path));
+#else
+    Initialize(CompileShaderToSpirv(PipelineStageToVK(stage), path.filename().string(), LoadFile(path), detail::Address(IncludeHandler(path))));
+#endif
   }
 
   Shader::Shader(Shader&& old) noexcept
@@ -330,5 +402,10 @@ namespace Fvog
   PipelineStage Shader::GetPipelineStage() const
   {
     return stage_;
+  }
+
+  std::unordered_set<std::filesystem::path> Shader::GetIncludePaths() const
+  {
+    return includePaths_;
   }
 } // namespace Fvog

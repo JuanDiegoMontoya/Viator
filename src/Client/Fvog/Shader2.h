@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <filesystem>
+#include <unordered_set>
 
 namespace Fvog
 {
@@ -49,6 +50,7 @@ namespace Fvog
     [[nodiscard]] VkShaderModule Handle() const;
     [[nodiscard]] Extent3D WorkgroupSize() const;
     [[nodiscard]] PipelineStage GetPipelineStage() const;
+    [[nodiscard]] std::unordered_set<std::filesystem::path> GetIncludePaths() const;
 
   private:
     void Initialize(const detail::ShaderCompileInfo& info);
@@ -57,5 +59,6 @@ namespace Fvog
     PipelineStage stage_{};
     VkShaderModule shaderModule_;
     Extent3D workgroupSize_{};
+    std::unordered_set<std::filesystem::path> includePaths_;
   };
 }

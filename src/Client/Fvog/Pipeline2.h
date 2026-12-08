@@ -214,6 +214,11 @@ namespace Fvog
       return pipeline_;
     }
 
+    [[nodiscard]] std::string_view Name() const
+    {
+      return name_;
+    }
+
   private:
     VkPipeline pipeline_{};
     std::string name_;
