@@ -32,7 +32,7 @@ void main()
   const float age = probeData.age;
   const float alpha = max(args.minTemporalAlpha, 1.0 / float(age));
 
-  const ivec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
+  const vec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
 
   // Calculate variance of luminance (for raw radiance) in small region.
   float m1 = 0;

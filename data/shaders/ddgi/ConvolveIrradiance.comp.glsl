@@ -51,15 +51,15 @@ void main()
     const float pdf = cosine_weighted_hemisphere_PDF(cosTheta);
     const float brdf = 1.0 / M_PI; // Lambert
 
-    const ivec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
+    const vec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
     const vec2 uvOffset = vec2(texelOffset) / imageSize(args.packedProbeRadiance).xy;
-    const vec2 uv = ProbeDirectionToUv(sampleDir, stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
+    const vec2 uv = ProbeDirectionToUv(sampleDir, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
 
     tempAccum += textureLod(args.packedProbeRadianceTex, args.linearSampler, vec3(uvOffset + uv, cascade), 0).rgb * cosTheta / pdf * brdf;
   }
   irradiance += tempAccum / SHRIMPLES;
 
-  const ivec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeIrradiance).xy, args.probeIrradianceResolution);
+  const vec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeIrradiance).xy, args.probeIrradianceResolution);
 
   const vec3 oldIrradiance = imageLoad(args.packedProbeIrradiance, ivec3(texelOffset + texelCoord, cascade)).rgb;
   const float age = float(probeInfosBuffers(args.gridInfo[cascade].probeInfosIndex).data[stableProbeIndex].age);

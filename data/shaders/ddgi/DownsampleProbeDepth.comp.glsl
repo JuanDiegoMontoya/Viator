@@ -24,7 +24,7 @@ void main()
   const vec2 sampleUv = (vec2(texelCoord) + 0.5) / args.probeDepthMomentsResolution;
   const vec2 babySampleUv = sampleUv / (imageSize(args.packedProbeDepth).xy / args.probeRadianceResolution);
   
-  const ivec2 rawDepthTexelOffset = GetProbeTexelOffset(probeIndex, imageSize(args.packedProbeDepth).xy, args.probeRadianceResolution);
+  const vec2 rawDepthTexelOffset = GetProbeTexelOffset(probeIndex, imageSize(args.packedProbeDepth).xy, args.probeRadianceResolution);
   const vec2 rawDepthUvOffset = vec2(rawDepthTexelOffset) / imageSize(args.packedProbeRadiance).xy;
   const float depth = textureLod(args.packedProbeDepthTex, args.linearSampler, vec3(rawDepthUvOffset + babySampleUv, cascade), 0).x;
 

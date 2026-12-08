@@ -36,9 +36,9 @@ void main()
     const vec2 xi = Hammersley(i, AVG_SAMPLES);
     const vec3 direction = map_to_unit_sphere(xi);
 
-    const ivec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
+    const vec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
     const vec2 uvOffset = vec2(texelOffset) / imageSize(args.packedProbeRadiance).xy;
-    const vec2 uv = ProbeDirectionToUv(direction, stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
+    const vec2 uv = ProbeDirectionToUv(direction, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
 
     averageLuminance += textureLod(args.packedProbeRadianceTex, args.linearSampler, vec3(uvOffset + uv, cascade), 0).rgb;
   }
@@ -58,7 +58,7 @@ void main()
   
   const vec3 mu     = newFastAvgLum;
   const vec3 sigma  = sqrt(abs(newFastAvgLum2 - mu * mu));
-  const float gamma  = 1;
+  const float gamma = 1;
   const vec3 minLum = mu - gamma * sigma;
   const vec3 maxLum = mu + gamma * sigma;
 

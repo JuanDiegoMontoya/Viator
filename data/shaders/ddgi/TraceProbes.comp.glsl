@@ -145,7 +145,7 @@ void main()
   
   const ProbeData probeData = probeInfosBuffers(args.gridInfo[cascade].probeInfosIndex).data[stableProbeIndex];
 
-  const ivec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
+  const vec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, imageSize(args.packedProbeRadiance).xy, args.probeRadianceResolution);
   WriteToProbeWithBorder(args.packedProbeRadianceRaw, cascade, stableProbeIndex, args.probeRadianceResolution, texelCoord, vec4(radiance, 0));
   
   // Temporal accumulation for depth. I dunno if this makes sense.

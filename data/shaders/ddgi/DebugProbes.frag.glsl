@@ -59,10 +59,10 @@ void main()
     tex = args.ddgi.packedProbeFastRadianceLuminanceTex;
   }
 
-  const ivec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, probeImageSize, probeGridResolution);
+  const vec2 texelOffset = GetProbeTexelOffset(stableProbeIndex, probeImageSize, probeGridResolution);
 
   const vec2 uvOffset = vec2(texelOffset) / probeImageSize;
-  const vec2 uv = ProbeDirectionToUv(normalize(v_normal), stableProbeIndex, probeImageSize, probeGridResolution);
+  const vec2 uv = ProbeDirectionToUv(normalize(v_normal), probeImageSize, probeGridResolution);
   const vec2 texelPos = (uvOffset + uv) * textureSize(tex, 0).xy;
   
   vec3 sampled;

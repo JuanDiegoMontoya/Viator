@@ -119,12 +119,12 @@ FVOG_DECLARE_ARGUMENTS(DDGIPushConstants)
 
 ///// Helper functions for shaders.
 
-ivec3 ProbeIndexToCoord(int probeIndex, ivec3 gridResolution)
+vec3 ProbeIndexToCoord(int probeIndex, vec3 gridResolution)
 {
-  return ivec3(
-    probeIndex % gridResolution.x,
-    (probeIndex / gridResolution.x) % gridResolution.y,
-    probeIndex / (gridResolution.x * gridResolution.y)
+  return vec3(
+    mod(probeIndex, gridResolution.x),
+    mod(floor(probeIndex / gridResolution.x), gridResolution.y),
+    floor(probeIndex / (gridResolution.x * gridResolution.y))
   );
 }
 
@@ -146,39 +146,42 @@ ivec2 GetWorkTexelCoord(int workIndex, ivec2 probeResolution)
 }
 
 // Gets the lower corner of a probe's __work area__ in image space.
-ivec2 GetProbeTexelOffset(int probeIndex, ivec2 packedProbeImageSize, ivec2 probeResolution)
+vec2 GetProbeTexelOffset(int probeIndex, vec2 packedProbeImageSize, vec2 probeResolution)
 {
-  const ivec2 probeGridSize2d = packedProbeImageSize / (2 + probeResolution);
-  return (2 + probeResolution) * ivec2(
-    probeIndex % probeGridSize2d.x,
-    probeIndex / probeGridSize2d.x
+  const vec2 probeGridSize2d = packedProbeImageSize / (2 + probeResolution);
+  return (2 + probeResolution) * vec2(
+    mod(probeIndex, probeGridSize2d.x),
+    floor(probeIndex / probeGridSize2d.x)
   ) + 1;
 }
 
-vec2 ProbeDirectionToUv(vec3 direction, int probeIndex, ivec2 packedProbeImageSize, ivec2 probeResolution)
+vec2 ProbeDirectionToUv(vec3 direction, vec2 packedProbeImageSize, vec2 probeResolution)
 {
-  const ivec2 texelOffset = GetProbeTexelOffset(probeIndex, packedProbeImageSize, probeResolution);
-  const vec2 uvOffset = vec2(texelOffset) / packedProbeImageSize;
-  return (Vec3ToOct(normalize(direction)) * .5 + .5) / (packedProbeImageSize / probeResolution);
+  return (Vec3ToOct(normalize(direction)) * 0.5 + 0.5) / (packedProbeImageSize / probeResolution);
 }
 
-vec3 ProbeTexelCoordToDirection(ivec2 texelCoord, ivec2 probeResolution)
+vec3 ProbeTexelCoordToDirection(vec2 texelCoord, vec2 probeResolution)
 {
   const vec2 uv = (texelCoord + 0.5) / probeResolution;
   return OctToVec3(uv * 2 - 1);
 }
 
-vec3 ProbeTexelCoordToDirectionOffset(ivec2 texelCoord, ivec2 probeResolution, vec2 texelOffset)
+vec3 ProbeTexelCoordToDirectionOffset(vec2 texelCoord, vec2 probeResolution, vec2 texelOffset)
 {
   const vec2 uv = (texelCoord + texelOffset + 0.5) / probeResolution;
   return OctToVec3(uv * 2 - 1);
 }
 
-int ProbeCoordToIndex(ivec3 probeCoord, ivec3 gridResolution)
+int ProbeCoordToIndex(vec3 probeCoord, vec3 gridResolution)
 {
-  return (probeCoord.z * gridResolution.x * gridResolution.y) + 
+  return int((probeCoord.z * gridResolution.x * gridResolution.y) + 
     (probeCoord.y * gridResolution.x) + 
-    probeCoord.x;
+    probeCoord.x);
+}
+
+vec3 DDGI_ProbeCoordToStableCoord(vec3 probeCoord, vec3 gridOffset, vec3 gridResolution)
+{
+  return mod(probeCoord + gridOffset, gridResolution);
 }
 
 // Stable index for a world-space position.
@@ -190,59 +193,59 @@ int ProbeIndexToStableIndex(int probeIndex, int cascade, DDGIArgs ddgi)
   return ProbeCoordToIndex(ivec3(probePosKindaWSWrapped), ddgi.gridResolution);
 }
 
-void WriteToProbeWithBorder(Image2DArray packedProbeImage, int cascade, int probeIndex, ivec2 probeResolution, ivec2 texelCoord, vec4 value)
+void WriteToProbeWithBorder(Image2DArray packedProbeImage, int cascade, int probeIndex, vec2 probeResolution, vec2 texelCoord, vec4 value)
 {
-  const ivec2 texelOffset = GetProbeTexelOffset(probeIndex, imageSize(packedProbeImage).xy, probeResolution);
+  const vec2 texelOffset = GetProbeTexelOffset(probeIndex, imageSize(packedProbeImage).xy, probeResolution);
   imageStore(packedProbeImage, ivec3(texelOffset + texelCoord, cascade), value);
   
   ///// For work texels on the edge of the probe, write to applicable border texels.
   // Sides
   if (texelCoord.x == 0)
   {
-    const ivec2 borderCoord = {-1, probeResolution.y - 1 - texelCoord.y};
+    const vec2 borderCoord = {-1, probeResolution.y - 1 - texelCoord.y};
     imageStore(packedProbeImage, ivec3(texelOffset + borderCoord, cascade), value);
   }
   
   if (texelCoord.x == probeResolution.x - 1)
   {
-    const ivec2 borderCoord = {probeResolution.x, probeResolution.y - 1 - texelCoord.y};
+    const vec2 borderCoord = {probeResolution.x, probeResolution.y - 1 - texelCoord.y};
     imageStore(packedProbeImage, ivec3(texelOffset + borderCoord, cascade), value);
   }
   
   if (texelCoord.y == 0)
   {
-    const ivec2 borderCoord = {probeResolution.x - 1 - texelCoord.x, -1};
+    const vec2 borderCoord = {probeResolution.x - 1 - texelCoord.x, -1};
     imageStore(packedProbeImage, ivec3(texelOffset + borderCoord, cascade), value);
   }
   
   if (texelCoord.y == probeResolution.y - 1)
   {
-    const ivec2 borderCoord = {probeResolution.x - 1 - texelCoord.x, probeResolution.y};
+    const vec2 borderCoord = {probeResolution.x - 1 - texelCoord.x, probeResolution.y};
     imageStore(packedProbeImage, ivec3(texelOffset + borderCoord, cascade), value);
   }
 
   // Corners
   if (texelCoord == ivec2(0, 0))
   {
-    const ivec2 borderCoord = probeResolution;
+    const vec2 borderCoord = probeResolution;
     imageStore(packedProbeImage, ivec3(texelOffset + borderCoord, cascade), value);
   }
   
   if (texelCoord == probeResolution - 1)
   {
-    const ivec2 borderCoord = {-1, -1};
+    const vec2 borderCoord = {-1, -1};
     imageStore(packedProbeImage, ivec3(texelOffset + borderCoord, cascade), value);
   }
   
   if (texelCoord == ivec2(0, probeResolution.y - 1))
   {
-    const ivec2 borderCoord = {probeResolution.x, -1};
+    const vec2 borderCoord = {probeResolution.x, -1};
     imageStore(packedProbeImage, ivec3(texelOffset + borderCoord, cascade), value);
   }
 
   if (texelCoord == ivec2(probeResolution.x - 1, 0))
   {
-    const ivec2 borderCoord = {-1, probeResolution.y};
+    const vec2 borderCoord = {-1, probeResolution.y};
     imageStore(packedProbeImage, ivec3(texelOffset + borderCoord, cascade), value);
   }
 }
@@ -268,16 +271,20 @@ vec3 SampleIlluminanceFieldRaw(vec3 positionWS, vec3 normalWS, Sampler linearSam
 
   const vec3 posProbeSpacePreMod = ((positionWS - 0.5) / ddgi.gridInfo[cascade].baseGridScale) - ddgi.gridInfo[cascade].gridOffset;
   const vec3 posProbeSpace = mod(posProbeSpacePreMod, ddgi.gridResolution);
-  const ivec3 minProbe = ivec3(floor(posProbeSpace));
-  const ivec3 maxProbe = minProbe + 1;
+  const vec3 minProbe = floor(posProbeSpace);
+
+  const ivec2 packedProbeIrradianceSize   = imageSize(ddgi.packedProbeIrradiance).xy;
+  const ivec2 packedProbeDepthMomentsSize = imageSize(ddgi.packedProbeDepthMoments).xy;
+  const ivec2 packedProbeDepthSize        = imageSize(ddgi.packedProbeDepth).xy;
 
   // Sample nearest 8 probes with weights.
-  for (int z = minProbe.z; z <= maxProbe.z; z++)
-  for (int y = minProbe.y; y <= maxProbe.y; y++)
-  for (int x = minProbe.x; x <= maxProbe.x; x++)
+  for (int z = 0; z <= 1; z++)
+  for (int y = 0; y <= 1; y++)
+  for (int x = 0; x <= 1; x++)
   {
     //const ivec3 p = ivec3(round(probeCoord));
-    const vec3 probePos = vec3(x, y, z);
+    const vec3 probePos = minProbe + vec3(x, y, z);
+    const vec3 stableProbePos = DDGI_ProbeCoordToStableCoord(probePos, ddgi.gridInfo[cascade].gridOffset, ddgi.gridResolution);
     const vec3 probePosWS = (probePos + ddgi.gridInfo[cascade].gridOffset) * ddgi.gridInfo[cascade].baseGridScale + 0.5;
     const float trilinearWeight = TrilinearWeight(probePos, posProbeSpace);
 
@@ -287,13 +294,12 @@ vec3 SampleIlluminanceFieldRaw(vec3 positionWS, vec3 normalWS, Sampler linearSam
     const float backfaceWeight = square(max(1e-4, dot(dirToProbe, normalWS) * 0.5 + 0.5)) + 0.2; // Wrap shading term
 
     // Sample probe illuminance and depth moments.
-    const int probeIndexA = ProbeCoordToIndex(ivec3(probePos), ddgi.gridResolution);
-    const int probeIndex = ProbeIndexToStableIndex(probeIndexA, cascade, ddgi);
+    const int probeIndex = ProbeCoordToIndex(ivec3(stableProbePos), ddgi.gridResolution);
     ++probeInfosBuffers(ddgi.gridInfo[cascade].probeInfosIndex).data[probeIndex].queryCount;
 
-    const ivec2 texelOffset = GetProbeTexelOffset(probeIndex, imageSize(ddgi.packedProbeIrradiance).xy, ddgi.probeIrradianceResolution);
-    const vec2 uvOffset = vec2(texelOffset) / imageSize(ddgi.packedProbeIrradiance).xy;
-    const vec2 uv = ProbeDirectionToUv(normalWS, probeIndex, imageSize(ddgi.packedProbeIrradiance).xy, ddgi.probeIrradianceResolution);
+    const vec2 texelOffset = GetProbeTexelOffset(probeIndex, packedProbeIrradianceSize, ddgi.probeIrradianceResolution);
+    const vec2 uvOffset = vec2(texelOffset) / packedProbeIrradianceSize;
+    const vec2 uv = ProbeDirectionToUv(normalWS, packedProbeIrradianceSize, ddgi.probeIrradianceResolution);
     const vec3 illuminance = textureLod(ddgi.packedProbeIrradianceTex, linearSampler, vec3(uvOffset + uv, cascade), 0).rgb;
     
     float shadowWeight = 1;
@@ -305,9 +311,9 @@ vec3 SampleIlluminanceFieldRaw(vec3 positionWS, vec3 normalWS, Sampler linearSam
     //const float distToProbeWS = length(probePos - posProbeSpace) * ddgi.gridInfo.baseGridScale;
 
 #if 1 // Chebyshev test.
-    const ivec2 texelOffset2 = GetProbeTexelOffset(probeIndex, imageSize(ddgi.packedProbeDepthMoments).xy, ddgi.probeDepthMomentsResolution);
-    const vec2 uvOffset2 = vec2(texelOffset2) / imageSize(ddgi.packedProbeDepthMoments).xy;
-    const vec2 uv2 = ProbeDirectionToUv(-dirToProbeBiased, probeIndex, imageSize(ddgi.packedProbeDepthMoments).xy, ddgi.probeDepthMomentsResolution);
+    const vec2 texelOffset2 = GetProbeTexelOffset(probeIndex, packedProbeDepthMomentsSize, ddgi.probeDepthMomentsResolution);
+    const vec2 uvOffset2 = vec2(texelOffset2) / packedProbeDepthMomentsSize;
+    const vec2 uv2 = ProbeDirectionToUv(-dirToProbeBiased, packedProbeDepthMomentsSize, ddgi.probeDepthMomentsResolution);
     const vec2 depthMoments = textureLod(ddgi.packedProbeDepthMomentsTex, linearSampler, vec3(uvOffset2 + uv2, cascade), 0).xy;
     const float mean = depthMoments.x;
     const float mean2 = depthMoments.y;
@@ -318,9 +324,9 @@ vec3 SampleIlluminanceFieldRaw(vec3 positionWS, vec3 normalWS, Sampler linearSam
       shadowWeight = variance / (variance + square(max(distToProbeWS - mean, 0.0)));
     }
 #else // Regular shadow test.
-    const ivec2 texelOffset2 = GetProbeTexelOffset(probeIndex, imageSize(ddgi.packedProbeDepth).xy, ddgi.probeRadianceResolution);
-    const vec2 uvOffset2 = vec2(texelOffset2) / imageSize(ddgi.packedProbeDepth).xy;
-    const vec2 uv2 = ProbeDirectionToUv(-dirToProbeBiased, probeIndex, imageSize(ddgi.packedProbeDepth).xy, ddgi.probeRadianceResolution);
+    const vec2 texelOffset2 = GetProbeTexelOffset(probeIndex, packedProbeDepthSize, ddgi.probeRadianceResolution);
+    const vec2 uvOffset2 = vec2(texelOffset2) / packedProbeDepthSize;
+    const vec2 uv2 = ProbeDirectionToUv(-dirToProbeBiased, packedProbeDepthSize, ddgi.probeRadianceResolution);
     const float rawDepth = textureLod(ddgi.packedProbeDepthTex, linearSampler, vec3(uvOffset2 + uv2, cascade), 0).x;
 
     if (distToProbeWS > rawDepth)
@@ -404,16 +410,20 @@ vec3 SampleAverageLuminanceRaw(vec3 positionWS, Sampler linearSampler, DDGIArgs 
 
   const vec3 posProbeSpacePreMod = ((positionWS - 0.5) / ddgi.gridInfo[cascade].baseGridScale) - ddgi.gridInfo[cascade].gridOffset;
   const vec3 posProbeSpace = mod(posProbeSpacePreMod, ddgi.gridResolution);
-  const ivec3 minProbe = ivec3(floor(posProbeSpace));
-  const ivec3 maxProbe = minProbe + 1;
+  const vec3 minProbe = ivec3(floor(posProbeSpace));
+
+  const ivec2 packedProbeIrradianceSize   = imageSize(ddgi.packedProbeIrradiance).xy;
+  const ivec2 packedProbeDepthMomentsSize = imageSize(ddgi.packedProbeDepthMoments).xy;
+  const ivec2 packedProbeDepthSize        = imageSize(ddgi.packedProbeDepth).xy;
 
   // Sample nearest 8 probes with weights.
-  for (int z = minProbe.z; z <= maxProbe.z; z++)
-  for (int y = minProbe.y; y <= maxProbe.y; y++)
-  for (int x = minProbe.x; x <= maxProbe.x; x++)
+  for (int z = 0; z <= 1; z++)
+  for (int y = 0; y <= 1; y++)
+  for (int x = 0; x <= 1; x++)
   {
     //const ivec3 p = ivec3(round(probeCoord));
-    const vec3 probePos = vec3(x, y, z);
+    const vec3 probePos = minProbe + vec3(x, y, z);
+    const vec3 stableProbePos = DDGI_ProbeCoordToStableCoord(probePos, ddgi.gridInfo[cascade].gridOffset, ddgi.gridResolution);
     const vec3 probePosWS = (probePos + ddgi.gridInfo[cascade].gridOffset) * ddgi.gridInfo[cascade].baseGridScale + 0.5;
     const float trilinearWeight = TrilinearWeight(probePos, posProbeSpace);
 
@@ -421,12 +431,11 @@ vec3 SampleAverageLuminanceRaw(vec3 positionWS, Sampler linearSampler, DDGIArgs 
     const vec3 dirToProbe = normalize(probePos - posProbeSpace);
 
     // Sample probe illuminance and depth moments.
-    const int probeIndexA = ProbeCoordToIndex(ivec3(probePos), ddgi.gridResolution);
-    const int probeIndex = ProbeIndexToStableIndex(probeIndexA, cascade, ddgi);
+    const int probeIndex = ProbeCoordToIndex(ivec3(stableProbePos), ddgi.gridResolution);
     ++probeInfosBuffers(ddgi.gridInfo[cascade].probeInfosIndex).data[probeIndex].queryCount;
 
-    const ivec2 texelOffset = GetProbeTexelOffset(probeIndex, imageSize(ddgi.packedProbeIrradiance).xy, ddgi.probeIrradianceResolution);
-    const vec2 uvOffset = vec2(texelOffset) / imageSize(ddgi.packedProbeIrradiance).xy;
+    const vec2 texelOffset = GetProbeTexelOffset(probeIndex, packedProbeIrradianceSize, ddgi.probeIrradianceResolution);
+    const vec2 uvOffset = vec2(texelOffset) / packedProbeIrradianceSize;
     //const vec2 uv = ProbeDirectionToUv(normalWS, probeIndex, imageSize(ddgi.packedProbeIrradiance).xy, ddgi.gridInfo[cascade].probeIrradianceResolution);
     //const vec3 illuminance = textureLod(ddgi.packedProbeIrradianceTex, linearSampler, vec3(uvOffset + uv, cascade), 0).rgb;
     const vec3 illuminance = probeInfosBuffers(ddgi.gridInfo[cascade].probeInfosIndex).data[probeIndex].averageLuminance;
@@ -440,9 +449,9 @@ vec3 SampleAverageLuminanceRaw(vec3 positionWS, Sampler linearSampler, DDGIArgs 
     //const float distToProbeWS = length(probePos - posProbeSpace) * ddgi.gridInfo.baseGridScale;
 
 #if 1 // Chebyshev test.
-    const ivec2 texelOffset2 = GetProbeTexelOffset(probeIndex, imageSize(ddgi.packedProbeDepthMoments).xy, ddgi.probeDepthMomentsResolution);
-    const vec2 uvOffset2 = vec2(texelOffset2) / imageSize(ddgi.packedProbeDepthMoments).xy;
-    const vec2 uv2 = ProbeDirectionToUv(-dirToProbeBiased, probeIndex, imageSize(ddgi.packedProbeDepthMoments).xy, ddgi.probeDepthMomentsResolution);
+    const vec2 texelOffset2 = GetProbeTexelOffset(probeIndex, packedProbeDepthMomentsSize, ddgi.probeDepthMomentsResolution);
+    const vec2 uvOffset2 = vec2(texelOffset2) / packedProbeDepthMomentsSize;
+    const vec2 uv2 = ProbeDirectionToUv(-dirToProbeBiased, packedProbeDepthMomentsSize, ddgi.probeDepthMomentsResolution);
     const vec2 depthMoments = textureLod(ddgi.packedProbeDepthMomentsTex, linearSampler, vec3(uvOffset2 + uv2, cascade), 0).xy;
     const float mean = depthMoments.x;
     const float mean2 = depthMoments.y;
@@ -453,9 +462,9 @@ vec3 SampleAverageLuminanceRaw(vec3 positionWS, Sampler linearSampler, DDGIArgs 
       shadowWeight = variance / (variance + square(max(distToProbeWS - mean, 0.0)));
     }
 #else // Regular shadow test.
-    const ivec2 texelOffset2 = GetProbeTexelOffset(probeIndex, imageSize(ddgi.packedProbeDepth).xy, ddgi.probeRadianceResolution);
-    const vec2 uvOffset2 = vec2(texelOffset2) / imageSize(ddgi.packedProbeDepth).xy;
-    const vec2 uv2 = ProbeDirectionToUv(-dirToProbeBiased, probeIndex, imageSize(ddgi.packedProbeDepth).xy, ddgi.probeRadianceResolution);
+    const vec2 texelOffset2 = GetProbeTexelOffset(probeIndex, packedProbeDepthSize, ddgi.probeRadianceResolution);
+    const vec2 uvOffset2 = vec2(texelOffset2) / packedProbeDepthSize;
+    const vec2 uv2 = ProbeDirectionToUv(-dirToProbeBiased, packedProbeDepthSize, ddgi.probeRadianceResolution);
     const float rawDepth = textureLod(ddgi.packedProbeDepthTex, linearSampler, vec3(uvOffset2 + uv2, cascade), 0).x;
 
     if (distToProbeWS > rawDepth)
